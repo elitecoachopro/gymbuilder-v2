@@ -1,0 +1,51 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { checkSource } from '../../src/lib/catalog-sync.ts';
+
+const row = { source_url: 'https://fitlife.ro/x450', name: 'Bandă X450', specs: { Model: 'X450' }, listed_price_amount: 100, listed_price_currency:'RON' };
+function html(overrides={}, name='Treadmill X450') {
+  const product = { '@type':'Product', name, offers: { '@type':'Offer', price:'95.00', priceCurrency:'RON', availability:'https://schema.org/InStock', ...overrides } };
+  return '<script type="application/ld+json">'+JSON.stringify({'@graph':[product]})+'</script>';
+}
+const page = body => new Response(body, { headers:{'content-type':'text/html'} });
+const run = body => checkSource(row, async () => page(body));
+
+test('reads single structured offer, distinguishing availability from price', async () => {
+  assert.deepEqual(await run(html()), {state:'verified', amount:95, currency:'RON', stock:'available'});
+  assert.equal((await run(html({availability:'OutOfStock'}))).stock,'unavailable');
+  assert.equal((await run(html({availability:'BackOrder'}))).stock,'preorder');
+  assert.equal((await run(html({availability:undefined}))).stock,undefined);
+});
+
+test('rejects ambiguity, expired offers, currency changes and anomalous prices',async () => {
+  for (const body of [html()+html(), html({},'X460'), html({price:'100,00'}), html({price:0}),html({price:131}),
+    html({priceCurrency:'EUR'}),html({priceValidUntil:'2000-01-01'}), html({url:'/other'}), html({'@type':'AggregateOffer'}),
+    '<html>captcha</html>', '<meta property="product:price:amount" content="101">'+html()]) {
+    assert.deepEqual(await run(body), {state:'review'});
+  }
+});
+
+test('permanent redirects require matching product and approved origin',async () => {
+  const redirect = (status, location, body=html()) => checkSource(row,async u =>
+    u.href===row.source_url ? new Response(null,{status,headers:{location}}) : page(body));
+  assert.equal((await redirect(301,'/new')).link,'https://fitlife.ro/new');
+  assert.equal((await redirect(302,'/new')).link,undefined);
+  assert.equal((await redirect(301,'/new',html({},'other'))).state,'review');
+  assert.equal((await redirect(301,'https://other.invalid/new')).state,'unsupported');
+  assert.equal((await redirect(301,'http://fitlife.ro/new')).state,'unsupported');
+});
+
+test('missing and inaccessible links never imply out of stock', async () => {
+  for (const status of [404,410,403,429,500]) {
+    assert.deepEqual(await checkSource(row,async()=>new Response(null,{status})), {state:status===404||status===410?'missing':'unreachable'});
+  }
+  assert.deepEqual(await checkSource(row,async()=>{throw new Error('timeout')}),{state:'unreachable'});
+});
+
+test('Sportist primary price excludes upsells and does not infer inventory', async () => {
+  const source_url='https://www.sportist.ro/x450';
+  const markup='<meta property="og:url" content="'+source_url+'"><h1 itemprop="name">X450</h1><meta itemprop="priceCurrency" content="RON"><span itemprop="price" id="product-price-123-upsell" content="110"></span>';
+  const parse = text => checkSource({...row,source_url},async()=>page(text));
+  assert.equal((await parse(markup)).state,'review');
+  assert.deepEqual(await parse(markup+'<span itemprop="price" id="product-price-456" content="90"></span>'),{state:'verified',amount:90,currency:'RON'});
+});

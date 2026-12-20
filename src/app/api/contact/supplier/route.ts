@@ -5,6 +5,11 @@ import { NextRequest } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { checkRateLimit, getClientIP, rateLimitResponse } from '@/lib/rate-limit';
 import { z } from 'zod';
+import { sessionHash } from '@/lib/analytics-server';
+import { analyticsEnvironment } from '@/lib/analytics/server';
+import { trafficSources } from '@/lib/traffic-attribution';
+
+const attribution = z.object({ consent: z.literal('all'), session_id: z.string().uuid(), source: z.enum(trafficSources) });
 
 const enquiryInput = z.object({
   idempotencyKey: z.string().uuid().optional(),
@@ -137,6 +142,20 @@ export async function POST(request: NextRequest) {
     }
     if (insertError || !insertedRequest) return await localizedJson({ error: 'Cererea nu a putut fi salvata. Incearca din nou.' }, { status: 500 });
     const requestId = insertedRequest.id;
+    // Only the first successful insert can record an enquiry. Ignore retries and analytics failures.
+    const tracking = attribution.safeParse(body.traffic);
+    if (tracking.success && session?.role !== 'admin' && clientId !== supplier.user_id) {
+      try {
+        const { session_id, source } = tracking.data;
+        const { error } = await supabase.rpc('record_gymbuilder_event', {
+          p_path: resolvedProductId ? '/products/' + resolvedProductId : '/suppliers/' + resolvedSupplierId,
+          p_kind: 'enquiry', p_source: source, p_actor_id: session?.userId,
+          p_session_hash: sessionHash(session_id), p_session_id: session_id,
+          p_environment: analyticsEnvironment(), p_event_id: crypto.randomUUID(),
+        });
+        if (error) console.warn('Enquiry tracking unavailable', error.code);
+      } catch { console.warn('Enquiry tracking unavailable'); }
+    }
     let supplierEmailSent = false;
 
     // Get product info if available

@@ -25,6 +25,7 @@ async function getSupplierProfile(supabase: SupabaseClient<Database>, userId: st
     .select('id, user_id, plan')
     .eq('user_id', userId)
     .eq('status', 'approved')
+    .in('business_type', ['equipment', 'both'])
     .single();
   return data;
 }
@@ -167,11 +168,16 @@ export async function POST(request: NextRequest) {
     const validRows = validated.filter(r => r.valid);
     const invalidRows = validated.filter(r => !r.valid);
 
-    // If not confirming, return preview
-    if (!confirm) {
+    const productLimits: Record<string, number> = { free: 3, starter: 25, professional: 100, enterprise: Infinity };
+    const { count, error: countError } = await supabase.from('products').select('id', { count: 'exact', head: true }).eq('supplier_id', supplierProfile.id);
+    if (countError) return await localizedJson({ error: 'Limita de produse nu a putut fi verificata.' }, { status: 500 });
+    const remaining = Math.max(0, (productLimits[supplierProfile.plan] ?? 3) - (count ?? 0));
+
+    if (confirm !== true) {
       return await localizedJson({
         preview: true,
         total: rows.length,
+        remaining: Number.isFinite(remaining) ? remaining : null,
         valid: validRows.length,
         invalid: invalidRows.length,
         validRows: validRows.map(r => ({ rowIndex: r.rowIndex, data: r.data })),
@@ -184,10 +190,7 @@ export async function POST(request: NextRequest) {
       return await localizedJson({ error: 'Nu există rânduri valide de importat.' }, { status: 400 });
     }
 
-    const productLimits: Record<string, number> = { free: 3, starter: 25, professional: 100, enterprise: Infinity };
-    const { count, error: countError } = await supabase.from('products').select('id', { count: 'exact', head: true }).eq('supplier_id', supplierProfile.id);
-    if (countError) return await localizedJson({ error: 'Limita de produse nu a putut fi verificata.' }, { status: 500 });
-    if ((count || 0) + validRows.length > (productLimits[supplierProfile.plan] ?? 3)) {
+    if (validRows.length > remaining) {
       return await localizedJson({ error: 'Importul depaseste limita de produse a pachetului.' }, { status: 403 });
     }
 

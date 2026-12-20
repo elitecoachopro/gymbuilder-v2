@@ -8,6 +8,7 @@ import { formatCatalogPrice, type PublishedPrice } from '@/lib/catalog-price';
 import { supplierWebsite } from '@/lib/supplier-contact';
 
 import { createContactSender } from '@/lib/contact-sender';
+import SourceAvailability, { type SourceStatus } from '@/components/SourceAvailability';
 import { useUiText } from '@/i18n/useUiText';
 
 import { useState, useEffect } from 'react';
@@ -30,7 +31,7 @@ interface SupplierInfo extends SupplierSourceInfo {
   contact_email: string | null;
 }
 
-interface Product extends PublishedPrice {
+interface Product extends PublishedPrice, SourceStatus {
   id: string;
   name: string;
   description: string | null;
@@ -468,6 +469,7 @@ export default function ProductDetailPage() {
                 {formatCatalogPrice(selectedVariant?.price_override ?? product.price_eur, locale, selectedVariant?.price_override != null ? undefined : product)}
               </span>
               <span className="text-sm text-anthracite-400 ml-2">{ui(product.price_eur === null && product.listed_price_amount == null ? "Confirmă prețul și disponibilitatea cu furnizorul." : "Preț publicat de furnizor")}</span>
+              <SourceAvailability product={product} locale={locale} detail />
               {selectedVariant?.price_override != null && selectedVariant.price_override !== product.price_eur && (
                 <span className="ml-3 text-sm text-anthracite-500 line-through">
                   {formatCatalogPrice(product.price_eur, locale, product)}
@@ -479,7 +481,7 @@ export default function ProductDetailPage() {
               <h2 className="font-bold text-white">{ui('Contactează direct furnizorul')}</h2>
               <p className="text-lg font-semibold text-white">{supplier.company_name}</p>
               <p className="text-sm text-anthracite-300">{locale === 'en' ? 'No account needed for phone, email or the supplier website.' : 'Telefonul, emailul și site-ul furnizorului sunt accesibile fără cont.'}</p>
-              <SupplierContactLinks supplierId={supplier.id} phone={supplier.phone} website={supplier.website} email={supplier.contact_email} />
+              <SupplierContactLinks productId={product.id} supplierId={supplier.id} phone={supplier.phone} website={supplier.website} email={supplier.contact_email} />
               <p className="text-sm text-anthracite-300">{ui('Țara furnizorului')}: {supplier.country}</p>
               {product.brand_name && <p className="text-sm text-anthracite-300">{ui('Marcă')}: {product.brand_name}{product.brand_country ? ` · ${product.brand_country}` : ''}</p>}
               <p className="text-sm text-anthracite-400">{ui('Țara mărcii nu confirmă țara de fabricație. Solicită furnizorului detaliile de origine și condițiile de achiziție.')}</p>
@@ -496,7 +498,7 @@ export default function ProductDetailPage() {
               {ui("Solicită Ofertă")}</button>}
             {!supplier.listing_source_url && <AddToCartButton product={product} supplier={supplier} variant={selectedVariant} />}
 
-            {productSource && <a href={productSource} target="_blank" rel="noopener noreferrer" className="mb-6 inline-flex min-h-11 items-center text-sm text-gold-400 hover:underline">{ui('Fotografii și specificații: sursa oficială a produsului')}</a>}
+            {productSource && product.source_state !== 'missing' && <a href={productSource} target="_blank" rel="noopener noreferrer" className="mb-6 inline-flex min-h-11 items-center text-sm text-gold-400 hover:underline">{ui('Fotografii și specificații: sursa oficială a produsului')}</a>}
 
             {/* Description */}
             {product.description && (

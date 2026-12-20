@@ -4,15 +4,16 @@ import { useEffect, useRef } from 'react';
 import { usePathname } from 'next/navigation';
 import { getCookieConsent } from '@/components/CookieConsent';
 import { analyticsPath } from '@/lib/analytics';
-import { trafficContact, trafficSource } from '@/lib/traffic-attribution';
+import { trafficContact, trafficSession, trafficSource } from '@/lib/traffic-attribution';
 
 export default function PageViewTracker() {
   const pathname = usePathname();
+  const firstPage = useRef(true);
   const currentView = useRef<{ path: string; id: string } | null>(null);
   useEffect(() => {
     const path = analyticsPath(pathname);
     if (!path) { currentView.current = null; return; }
-    function record(kind: 'view' | 'phone' | 'whatsapp' = 'view') {
+    function record(kind: 'view' | 'phone' | 'whatsapp' | 'email' | 'website' = 'view', target = path) {
       try {
         if (getCookieConsent() !== 'all') {
           sessionStorage.removeItem('gb_session_id');
@@ -20,21 +21,14 @@ export default function PageViewTracker() {
           currentView.current = null;
           return;
         }
-        let session = sessionStorage.getItem('gb_session_id');
-        if (!session) {
-          session = crypto.randomUUID();
-          sessionStorage.setItem('gb_session_id', session);
-        }
-        let source = sessionStorage.getItem('gb_analytics_source');
-        if (!source) {
-          source = trafficSource(location.search, document.referrer, location.origin);
-          sessionStorage.setItem('gb_analytics_source', source);
-        }
+        const incoming = trafficSource(location.search, document.referrer, location.origin);
+        const { session, source } = trafficSession(sessionStorage, incoming, firstPage.current);
+        firstPage.current = false;
         if (!currentView.current || currentView.current.path !== path) currentView.current = { path: path!, id: crypto.randomUUID() };
         const eventId = kind === 'view' ? currentView.current.id : crypto.randomUUID();
         void fetch('/api/analytics/events', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ path, session_id: session, consent: 'all', source, kind, event_id: eventId }),
+          body: JSON.stringify({ path: target, session_id: session, consent: 'all', source, kind, event_id: eventId }),
           keepalive: true,
         }).catch(() => {});
       } catch { /* Storage blocked: leave analytics disabled. */ }
@@ -46,8 +40,11 @@ export default function PageViewTracker() {
     function contactClicked(event: MouseEvent) {
       if (event.defaultPrevented || !(event.target instanceof Element)) return;
       const anchor = event.target.closest<HTMLAnchorElement>('a[href]');
-      const kind = anchor && trafficContact(anchor.href);
-      if (kind) record(kind);
+      if (!anchor) return;
+      const tag = anchor.dataset.contactKind;
+      const kind = tag === 'email' || tag === 'website' ? tag : trafficContact(anchor.href);
+      const target = analyticsPath(anchor.closest<HTMLElement>('[data-contact-path]')?.dataset.contactPath);
+      if (kind) record(kind, target ?? path);
     }
     record();
     window.addEventListener('cookie-consent-changed', consentGranted);

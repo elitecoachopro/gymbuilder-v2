@@ -26,7 +26,7 @@ export async function GET(
     // Fetch product
     const { data: product, error } = await supabase
       .from('products')
-      .select('id, name, description, category, condition, price_eur, listed_price_amount, listed_price_currency, images, images_360, specs, status, supplier_id, brand_id, created_at, source_url')
+      .select('id, name, description, category, condition, price_eur, listed_price_amount, listed_price_currency, images, images_360, specs, status, supplier_id, brand_id, created_at, source_url, source_stock, source_state, source_checked_at')
       .eq('id', id)
       .in('status', ['active', 'featured'])
       .single();

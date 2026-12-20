@@ -158,7 +158,7 @@ export async function GET(request: NextRequest) {
     const supabase = getSupabaseAdmin();
     const { data: supplierProfile } = await supabase
       .from('supplier_profiles')
-      .select('id, plan, status')
+      .select('id, plan, status, business_type, catalog_url')
       .eq('user_id', session.userId)
       .single();
     if (!supplierProfile) {
@@ -173,7 +173,7 @@ export async function GET(request: NextRequest) {
       console.error('Products fetch error:', error);
       return await localizedJson({ error: 'Eroare la încărcarea produselor.' }, { status: 500 });
     }
-    return await localizedJson({ products: products || [], plan: supplierProfile.plan || 'free', supplierStatus: supplierProfile.status });
+    return await localizedJson({ products: products || [], plan: supplierProfile.plan || 'free', supplierStatus: supplierProfile.status, catalogUrl: supplierProfile.catalog_url, canEditCatalog: supplierProfile.status === 'approved' && ['equipment', 'both'].includes(supplierProfile.business_type) });
   } catch (error) {
     console.error('Get products error:', error);
     return await localizedJson({ error: 'Eroare internă.' }, { status: 500 });

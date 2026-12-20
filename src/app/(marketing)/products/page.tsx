@@ -1,5 +1,6 @@
 'use client';
 
+import SourceAvailability, { type SourceStatus } from '@/components/SourceAvailability';
 import { useUiText } from '@/i18n/useUiText';
 
 import type { Product as ProductRow, SupplierProfile, Brand } from '@/types/database';
@@ -19,7 +20,7 @@ import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useAuthStore } from '@/store/auth';
 import { useCompareStore, CompareProduct } from '@/store/compare';
 
-type CatalogProduct = Pick<ProductRow, 'id' | 'supplier_id' | 'name' | 'category' | 'condition' | 'price_eur' | 'listed_price_amount' | 'listed_price_currency' | 'description'> & {
+type CatalogProduct = Pick<ProductRow, 'id' | 'supplier_id' | 'name' | 'category' | 'condition' | 'price_eur' | 'listed_price_amount' | 'listed_price_currency' | 'description' | 'source_stock' | 'source_checked_at' | 'source_state'> & {
   images: string[] | null; brand: Pick<Brand, 'name' | 'country'> | null;
   supplier: Pick<SupplierProfile, 'company_name' | 'verified' | 'country' | 'phone' | 'website' | 'contact_email' | 'listing_source_url' | 'listing_checked_at' | 'catalog_url'> | null;
 };
@@ -47,7 +48,7 @@ const categoryDisplayMap: Record<string, string> = {
   reception: 'Recepție',
 };
 
-interface Product extends PublishedPrice {
+interface Product extends PublishedPrice, SourceStatus {
   id: string;
   supplierId: string;
   name: string;
@@ -246,6 +247,7 @@ export default function ProductsPage() {
               category: p.category,
               condition: p.condition,
               price: p.price_eur === null ? null : Number(p.price_eur),
+              source_stock: p.source_stock, source_state: p.source_state, source_checked_at: p.source_checked_at,
               listed_price_amount: p.listed_price_amount,
               listed_price_currency: p.listed_price_currency,
               description: p.description,
@@ -725,8 +727,9 @@ export default function ProductsPage() {
                   </div>
                   </Link>
 
-                  <div className="mt-4"><SupplierContactLinks supplierId={product.supplierId} phone={product.supplierPhone} website={product.supplierWebsite} email={product.supplierEmail} /></div>
+                  <div className="mt-4"><SupplierContactLinks productId={product.id} supplierId={product.supplierId} phone={product.supplierPhone} website={product.supplierWebsite} email={product.supplierEmail} /></div>
 
+                  <SourceAvailability product={product} locale={locale} />
                   {/* Price + Actions */}
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-4 mt-3 border-t border-anthracite-700">
                     <span className="text-xl font-bold text-gold-400">{formatCatalogPrice(product.price, locale, product)}</span>
