@@ -81,3 +81,37 @@ test('Sportist preorder overrides commented stock', async () => {
     '<!-- Disponibilitate: In stoc Cod produs: -->Disponibilitate: La comanda Cod produs: X450'));
   assert.equal(result.stock,'preorder');
 });
+
+test('Rogue bench must match both SKU and version', async () => {
+  const url = 'https://www.roguefitness.com/rogue-adjustable-bench-3-0';
+  const sku = 'RF0959-2035C-MG-TXT-FP';
+  const source = {source_url:url,name:'Bench',specs:{Model:'Adjustable Bench 3.0','SKU ofertă':sku}};
+  const inspect = version => checkSource(source,async()=>page('<script type="application/ld+json">'+JSON.stringify({
+    '@type':'ProductGroup', name:'Rogue Adjustable Bench 3.0',url,hasVariant:[{
+      sku,url:url+'?sku='+sku,name:'Rogue Adjustable Bench '+version+' - Rogue Red - Black - Premium Foam Pad',
+      offers:[{'@type':'Offer',price:595,priceCurrency:'USD'}]
+    }]
+  })+'</script>'));
+  assert.equal((await inspect('3.0')).amount,595);
+  assert.equal((await inspect('3.1')).state,'review');
+});
+
+test('Rogue weights are matched by SKU, never order, and all prices must pass', async () => {
+  const url = 'https://www.roguefitness.com/rogue-kettlebells';
+  const specs = {'SKU ofertă':'IP0670-9'};
+  const kg = [4,6,8,12,16,18,20,24,28,32,36,40,44,48,56,68,80,92];
+  const lbs = [9,13,18,26,35,40,44,53,62,70,80,88,97,106,124,150,176,203];
+  const chart = kg.map((w,i)=>w+'KG / '+lbs[i]+'LB').join(' ');
+  const variants = lbs.map(lb=>({sku:'IP0670-'+lb,url:url+'?sku=IP0670-'+lb,name:lb+'LB Rogue Kettlebell',
+    offers:[{'@type':'Offer',price:lb+20,priceCurrency:'USD'}]})).reverse();
+  const inspect = () => checkSource({name:'Kettlebell',specs,source_url:url},async()=>page(chart+'<script type="application/ld+json">'+
+    JSON.stringify({'@type':'ProductGroup',name:'Rogue Kettlebells',url,hasVariant:variants})+'</script>'));
+  const result = await inspect();
+  assert.equal(result.amount,29);
+  assert.equal(result.weightPrices['92 kg · 203 lb'],'223 USD');
+  specs['92 kg · 203 lb']='80 USD';
+  assert.equal((await inspect()).state,'review');
+  delete specs['92 kg · 203 lb'];
+  variants.shift();
+  assert.equal((await inspect()).state,'review');
+});
