@@ -49,3 +49,35 @@ test('Sportist primary price excludes upsells and does not infer inventory', asy
   assert.equal((await parse(markup)).state,'review');
   assert.deepEqual(await parse(markup+'<span itemprop="price" id="product-price-456" content="90"></span>'),{state:'verified',amount:90,currency:'RON'});
 });
+
+test('only the exact configured variant on the same product page can supply the price', async () => {
+  const url = 'https://www.concept2.com/ergs/strengtherg';
+  const product = { source_url:url, name:'StrengthErg', specs:{ Model:'StrengthErg', 'SKU ofertă':'2890' } };
+  const variant = (sku, price, link=url) => ({ sku, name:'StrengthErg', offers:{ '@type':'Offer', url:link, price, priceCurrency:'USD' } });
+  const inspect = hasVariant => checkSource(product, async () => page('<script type="application/ld+json">'+
+    JSON.stringify({'@type':'ProductGroup', url, hasVariant})+'</script>'));
+  const selected = variant('2890',1350);
+  assert.equal((await inspect([variant('other',1500),selected])).amount,1350);
+  for (const variants of [[variant('other',1500)],[selected,selected],[variant('2890',100,url+'/kit')]]) {
+    assert.equal((await inspect(variants)).state,'review');
+  }
+});
+
+test('manufacturer without price requires matching model and explicit quote setting', async () => {
+  const product = { source_url:'https://bh.fitness/x450', name:'X450', specs:{ Model:'X450','Regim ofertă':'La cerere' } };
+  const inspect = body => checkSource(product, async () => page(body));
+  assert.equal((await inspect('<title>BH X450</title>')).state,'quote');
+  assert.equal((await inspect('<title>BH X550</title>')).state,'review');
+  assert.equal((await inspect('<title>BH X450</title>999 EUR')).state,'review');
+  delete product.specs['Regim ofertă'];
+  assert.equal((await inspect('<title>BH X450</title>')).state,'review');
+});
+
+test('Sportist preorder overrides commented stock', async () => {
+  const source_url='https://www.sportist.ro/x450';
+  const result=await checkSource({...row,source_url},async()=>page(
+    '<meta property="og:url" content="'+source_url+'"><h1 itemprop="name">Bandă X450</h1>'+
+    '<span itemprop="price" id="product-price-18" content="95"></span><meta itemprop="priceCurrency" content="RON">'+
+    '<!-- Disponibilitate: In stoc Cod produs: -->Disponibilitate: La comanda Cod produs: X450'));
+  assert.equal(result.stock,'preorder');
+});

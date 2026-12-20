@@ -12,7 +12,7 @@ export type Source = {
 };
 type Stock = 'available' | 'unavailable' | 'preorder';
 export type Check = {
-  state: 'verified' | 'review' | 'missing' | 'unreachable' | 'unsupported';
+  state: 'verified' | 'quote' | 'review' | 'missing' | 'unreachable' | 'unsupported';
   stock?: Stock; amount?: number; currency?: string; link?: string;
 };
 type Obj = Record<string, unknown>;
@@ -21,7 +21,10 @@ const list = (v: unknown): unknown[] => Array.isArray(v) ? v : [v];
 const compact = (s: unknown) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const path = (u: URL) => u.origin + u.pathname.replace(/\/$/, '') + u.search;
 
-function productNodes(html: string, page: URL) {
+function productNodes(html: string, page: URL, sku: string): Obj[] {
+  const groups: Obj[] = [];
+  let visible = '', hidden = 0, pageTitle = '', readingPageTitle = false;
+  const titleTags = new Set(['h1', 'title']);
   const products: Obj[] = [];
   const meta = new Map<string,string>();
   let conflict = false;
@@ -31,6 +34,8 @@ function productNodes(html: string, page: URL) {
   let script: string | null = null;
   const parser = new Parser({
     onopentag(name, attrs) {
+      if (['script','style','noscript','svg'].includes(name)) hidden++;
+      if (titleTags.has(name)) readingPageTitle = true;
       if (page.hostname === 'www.sportist.ro') {
         if (name === 'h1' && attrs.itemprop === 'name') readingTitle = true;
         if (attrs.itemprop === 'price' && /^product-price-\d+$/.test(attrs.id)) primaryPrices.push(attrs.content);
@@ -45,14 +50,22 @@ function productNodes(html: string, page: URL) {
       }
       if (name === 'script' && attrs.type?.toLowerCase() === 'application/ld+json') script = '';
     },
-    ontext(text) { if (readingTitle) heading += text; if (script !== null) script += text; },
+    ontext(text) {
+      if (!hidden) visible += text.trim() + ' ';
+      if (readingPageTitle) pageTitle += text;
+      if (readingTitle) heading += text;
+      if (script !== null) script += text;
+    },
     onclosetag(name) {
+      if (['script','style','noscript','svg'].includes(name)) hidden--;
+      if (titleTags.has(name)) readingPageTitle = false;
       if (name === 'h1') readingTitle = false;
       if (name !== 'script' || script === null) return;
       try {
         for (const root of list(JSON.parse(script))) {
           if (!object(root)) continue;
           for (const node of [root, ...list(root['@graph']), ...list(root.mainEntity)]) {
+            if (object(node) && list(node['@type']).includes('ProductGroup')) groups.push(node);
             if (object(node) && list(node['@type']).includes('Product')) products.push(node);
           }
         }
@@ -65,8 +78,53 @@ function productNodes(html: string, page: URL) {
   const currency = meta.get('product:price:currency');
   const url = meta.get('og:url');
   if (conflict) return [];
+  const host = page.hostname;
+  const text = visible.replace(/\s+/g,' ');
+  const siteOffer = (price: string, priceCurrency: string, availability?: string) =>
+    [{ name: pageTitle, url: page.href, offers: { '@type':'Offer', price, priceCurrency, availability } }];
+  if ((groups.length || sku) && ['www.concept2.com','www.roguefitness.com'].includes(host)) {
+    if (!sku || groups.length !== 1 || products.length) return [];
+    const group = groups[0];
+    const samePage = (link: unknown) => {
+      try {
+        const u = new URL(String(link));
+        return u.origin === page.origin && u.pathname === page.pathname;
+      } catch { return false; }
+    };
+    if (!samePage(group.url)) return [];
+    const variants = list(group.hasVariant).filter(object).filter(v => v.sku === sku);
+    if (variants.length !== 1) return [];
+    const variant = variants[0], offers = list(variant.offers);
+    const offer = offers[0];
+    if (!object(offer) || offers.length !== 1 || offer.priceCurrency !== 'USD' ||
+        !samePage(offer.url ?? variant.url) || (offer.sku != null && offer.sku !== sku)) return [];
+    return [{ name:variant.name, sku, url:page.href, offers:{ ...offer, url:page.href } }];
+  }
+  if (host === 'www.homefitness.com.sg' && page.pathname.startsWith('/pre-owned-equipment/')) {
+    const m = text.match(/Availability: (In Stock|Out Of Stock) \$([\d,]+\.\d{2})\b/i);
+    if (!m || !html.includes('SGD') || !/pre[- ]owned/i.test(text)) return [];
+    return siteOffer(m[2].replaceAll(',',''),'SGD',m[1].toLowerCase()==='in stock'?'InStock':'OutOfStock');
+  }
+  if (host === 'lightinfitness.com' && sku === 'ZXP-DBPU-1000-GYWT') {
+    const matches = [...text.matchAll(/ZXP-DBPU-1000-GYWT 10 pair · 1–10 kg [^€]{1,140}€[\d,.]+ €([\d,]+\.\d{2})\b/g)];
+    if (matches.length !== 1 || !/LIF price excl\. VAT/i.test(text)) return [];
+    return siteOffer(matches[0][1].replaceAll(',',''),'EUR');
+  }
+  if (host === 'www.olimpus-shop.com' && sku && currency === 'EUR' && amount && url === page.href &&
+      text.includes('In stock SKU '+sku+' ') && html.includes('data-product-sku="'+sku+'"')) {
+    return siteOffer(amount, currency, 'InStock');
+  }
+  if (host === 'myfitnessjunction.co.uk' && sku) {
+    if (products.length !== 1 || products[0].url !== page.href) return [];
+    const offer = products[0].offers;
+    if (!object(offer) || offer.url !== page.href+'?variant='+sku || offer.priceCurrency !== 'GBP') return [];
+    // The title and description disagree about the weight range. Do not promise stock.
+    return siteOffer(String(offer.price), 'GBP');
+  }
   if (!products.length && !amount && url && heading && primaryPrices.length === 1 && currencies.size === 1 && currencies.has('RON')) {
-    products.push({ name: heading, url, offers: { '@type':'Offer', price: primaryPrices[0], priceCurrency: 'RON' } });
+    const stock = text.match(/Disponibilitate: (In stoc|La comanda|Stoc epuizat) Cod produs:/i)?.[1]?.toLowerCase();
+    const availability = stock === 'in stoc' ? 'InStock' : stock === 'la comanda' ? 'BackOrder' : stock === 'stoc epuizat' ? 'OutOfStock' : undefined;
+    products.push({ name: heading, url, offers: { '@type':'Offer', price: primaryPrices[0], priceCurrency: 'RON', availability } });
   }
   if (!products.length && amount && currency && url && meta.get('og:title')) {
     const status = meta.get('product:availability')?.toLowerCase();
@@ -89,7 +147,16 @@ function productNodes(html: string, page: URL) {
 }
 
 export function inspectOffer(row: Source, html: string, url: URL, permanent: boolean): Check {
-  const nodes = productNodes(html, url);
+  const specs = object(row.specs) ? row.specs : {};
+  const sku = String(specs['SKU ofertă'] ?? specs['SKU producător'] ?? specs['Referință magazin'] ?? '');
+  const nodes = productNodes(html, url, sku);
+  if (!nodes.length && row.price_eur == null && row.listed_price_amount == null &&
+      specs['Regim ofertă'] === 'La cerere' && path(url) === path(new URL(row.source_url)) &&
+      ['bh.fitness','shuafitness.com','www.dhzfitness.com','www.gosportsart.com','www.impulsehealthtech.com'].includes(url.hostname)) {
+    const model = compact(specs.Model);
+    const title = compact(html.match(/<title\b[^>]*>([^<]+)<\/title>/i)?.[1]);
+    if (model.length >= 4 && title.includes(model) && !/["']price["']\s*:\s*["']?[1-9]|product:price:amount|\d\s*(?:EUR|USD|RON|€|£)|[$€£]\s*\d/i.test(html)) return {state:'quote'};
+  }
   const review: Check = { state: 'review' };
   if (nodes.length !== 1) return review;
   const product = nodes[0];
@@ -137,7 +204,7 @@ export async function checkSource(row: Source, request = fetch): Promise<Check> 
   try {
     let url = new URL(row.source_url);
     const origin = url.origin;
-    const signal = AbortSignal.timeout(6000);
+    const signal = AbortSignal.timeout(8500);
     let permanent = true;
     for (let hop = 0; hop <= 3; hop++) {
       if (url.protocol !== 'https:' || url.port || url.username || url.password ||

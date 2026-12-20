@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import type { Database } from '@/types/database.generated';
 import { checkSource } from '@/lib/catalog-sync';
 
+export const preferredRegion = 'fra1';
 export const maxDuration = 60;
 export const dynamic = 'force-dynamic';
 
@@ -20,7 +21,7 @@ export async function GET(request: Request) {
     .or('source_checked_at.is.null,source_checked_at.lt.' + cutoff)
     .order('source_checked_at',{ nullsFirst: true }).order('id').limit(200);
   if (error) return Response.json({ error: error.code }, { status: 500 });
-  const stats = { pending: data.length, verified: 0, review: 0, missing: 0, unreachable: 0, unsupported: 0, failed: 0, skipped: 0 };
+  const stats = { pending: data.length, verified: 0, quote: 0, review: 0, missing: 0, unreachable: 0, unsupported: 0, failed: 0, skipped: 0 };
   // Serialize requests per domain while unrelated suppliers run concurrently.
   const groups = new Map<string, typeof data>();
   for (const row of data) {
