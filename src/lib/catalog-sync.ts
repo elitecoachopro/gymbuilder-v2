@@ -13,7 +13,7 @@ export type Source = {
 type Stock = 'available' | 'unavailable' | 'preorder';
 export type Check = {
   state: 'verified' | 'quote' | 'review' | 'missing' | 'unreachable' | 'unsupported';
-  stock?: Stock; amount?: number; currency?: string; link?: string;
+  weightPrices?: Record<string, string>; stock?: Stock; amount?: number; currency?: string; link?: string;
 };
 type Obj = Record<string, unknown>;
 const object = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -21,7 +21,13 @@ const list = (v: unknown): unknown[] => Array.isArray(v) ? v : [v];
 const compact = (s: unknown) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const path = (u: URL) => u.origin + u.pathname.replace(/\/$/, '') + u.search;
 
-function productNodes(html: string, page: URL, sku: string): Obj[] {
+// Rogue publishes metric labels in the comparison chart and imperial SKUs in JSON-LD.
+const weights = [[4,9],[6,13],[8,18],[12,26],[16,35],[18,40],[20,44],[24,53],[28,62],
+  [32,70],[36,80],[40,88],[44,97],[48,106],[56,124],[68,150],[80,176],[92,203]];
+const weightsUrl = 'https://www.roguefitness.com/rogue-kettlebells';
+const benchUrl = 'https://www.roguefitness.com/rogue-adjustable-bench-3-0';
+
+function productNodes(html: string, page: URL, sku: string, specs: Obj, result: Check): Obj[] {
   const groups: Obj[] = [];
   let visible = '', hidden = 0, pageTitle = '', readingPageTitle = false;
   const titleTags = new Set(['h1', 'title']);
@@ -92,12 +98,37 @@ function productNodes(html: string, page: URL, sku: string): Obj[] {
       } catch { return false; }
     };
     if (!samePage(group.url)) return [];
-    const variants = list(group.hasVariant).filter(object).filter(v => v.sku === sku);
+    const all = list(group.hasVariant).filter(object);
+    const variants = all.filter(v => v.sku === sku);
     if (variants.length !== 1) return [];
     const variant = variants[0], offers = list(variant.offers);
     const offer = offers[0];
     if (!object(offer) || offers.length !== 1 || offer.priceCurrency !== 'USD' ||
         !samePage(offer.url ?? variant.url) || (offer.sku != null && offer.sku !== sku)) return [];
+    if (path(page) === benchUrl && (group.name !== 'Rogue Adjustable Bench 3.0' ||
+        sku !== 'RF0959-2035C-MG-TXT-FP' || variant.url !== benchUrl+'?sku='+sku ||
+        variant.name !== 'Rogue Adjustable Bench 3.0 - Rogue Red - Black - Premium Foam Pad')) return [];
+    if (path(page) === weightsUrl) {
+      if (sku !== 'IP0670-9' || group.name !== 'Rogue Kettlebells' || all.length !== weights.length) return [];
+      const prices: Record<string,string> = {};
+      for (const [kg,lb] of weights) {
+        const code = 'IP0670-'+lb;
+        const item = all.find(v => v.sku === code);
+        if (!item || item.name !== lb+'LB Rogue Kettlebell' || item.url !== weightsUrl+'?sku='+code ||
+            !text.includes(kg+'KG / '+lb+'LB')) return [];
+        const entries = list(item.offers);
+        const entry = entries[0];
+        if (entries.length !== 1 || !object(entry) || entry['@type'] !== 'Offer' ||
+            entry.priceCurrency !== 'USD' || (entry.sku != null && entry.sku !== code) ||
+            (entry.url != null && entry.url !== item.url) || entry.priceValidUntil ||
+            !/^\d{1,8}(\.\d{1,2})?$/.test(String(entry.price)) || !(Number(entry.price)>0)) return [];
+        const key = kg+' kg · '+lb+' lb';
+        const old = parseFloat(String(specs[key]));
+        if (old && Math.abs(Number(entry.price)-old) > old*0.3) return [];
+        prices[key] = entry.price+' USD';
+      }
+      result.weightPrices = prices;
+    }
     return [{ name:variant.name, sku, url:page.href, offers:{ ...offer, url:page.href } }];
   }
   if (host === 'www.homefitness.com.sg' && page.pathname.startsWith('/pre-owned-equipment/')) {
@@ -149,7 +180,8 @@ function productNodes(html: string, page: URL, sku: string): Obj[] {
 export function inspectOffer(row: Source, html: string, url: URL, permanent: boolean): Check {
   const specs = object(row.specs) ? row.specs : {};
   const sku = String(specs['SKU ofertă'] ?? specs['SKU producător'] ?? specs['Referință magazin'] ?? '');
-  const nodes = productNodes(html, url, sku);
+  const result: Check = { state: 'verified' };
+  const nodes = productNodes(html, url, sku, specs, result);
   if (!nodes.length && row.price_eur == null && row.listed_price_amount == null &&
       specs['Regim ofertă'] === 'La cerere' && path(url) === path(new URL(row.source_url)) &&
       ['bh.fitness','shuafitness.com','www.dhzfitness.com','www.gosportsart.com','www.impulsehealthtech.com'].includes(url.hostname)) {
@@ -179,7 +211,6 @@ export function inspectOffer(row: Source, html: string, url: URL, permanent: boo
   }
   if (offer.priceValidUntil && !(Date.parse(String(offer.priceValidUntil).slice(0,10) + 'T23:59:59Z') >= Date.now())) return review;
   if (offer.price == null && (row.listed_price_amount ?? row.price_eur) != null) return review;
-  const result: Check = { state: 'verified' };
   if (moved && permanent) result.link = url.href;
   const availability = String(offer.availability).split('/').pop();
   if (availability === 'InStock') result.stock = 'available';

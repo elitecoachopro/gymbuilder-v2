@@ -515,7 +515,10 @@ export default function ProductDetailPage() {
                   <Wrench className="w-4 h-4 text-gold-400" />
                   {ui("Specificații Tehnice")}</h3>
                 <div className="bg-anthracite-800 border border-anthracite-700 rounded-xl overflow-hidden">
-                  {Object.entries(product.specs).map(([key, value], i) => (
+                  {Object.entries(product.specs).sort(([a],[b]) => {
+                    const weight = (key: string) => /^\d+ kg · \d+ lb$/.test(key) ? parseInt(key, 10) : 0;
+                    return weight(a) - weight(b);
+                  }).map(([key, value], i) => (
                     <div key={key} className={`flex items-center justify-between px-4 py-3 text-sm ${i > 0 ? 'border-t border-anthracite-700' : ''}`}>
                       <span className="text-anthracite-400">{key}</span>
                       <span className="text-white font-medium">{value}</span>
