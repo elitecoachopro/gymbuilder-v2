@@ -11,6 +11,7 @@ import { Dumbbell, Plus, Pencil, Trash2, Loader2, ArrowLeft, Eye, EyeOff, CheckC
 import { useClientTranslations } from '@/i18n/client';
 
 interface CsvPreview {
+  remaining: number | null;
   total: number; valid: number; invalid: number;
   validRows: Array<{ rowIndex: number; data: { name: string; price_eur: number } }>;
   invalidRows: Array<{ rowIndex: number; errors: string[] }>;
@@ -46,6 +47,7 @@ export default function SupplierProductsPage() {
   const [editLoading, setEditLoading] = useState(false);
   const [showCsvImport, setShowCsvImport] = useState(false);
   const [csvContent, setCsvContent] = useState('');
+  const [catalog, setCatalog] = useState<string | null | undefined>(undefined);
   const [csvPreview, setCsvPreview] = useState<CsvPreview | null>(null);
   const [csvLoading, setCsvLoading] = useState(false);
   const [csvImporting, setCsvImporting] = useState(false);
@@ -87,6 +89,7 @@ export default function SupplierProductsPage() {
         const data = await res.json();
         if (signal?.aborted) return;
         setProducts(data.products || []);
+        setCatalog(data.canEditCatalog ? data.catalogUrl : undefined);
       } else {
         const data = await res.json();
         if (signal?.aborted) return;
@@ -454,6 +457,8 @@ export default function SupplierProductsPage() {
           </div>
         </div>
 
+        {catalog !== undefined && <CatalogEditor key={catalog ?? ''} saved={catalog} onSaved={setCatalog} />}
+
         {/* Content */}
         {loading ? (
           <div className="flex flex-col items-center justify-center py-20">
@@ -700,7 +705,7 @@ export default function SupplierProductsPage() {
                   <p className="text-sm text-anthracite-300 mb-3">{t('csvImport.uploadHint')}</p>
                   <input
                     type="file"
-                    accept=".csv"
+                    accept=".csv" disabled={csvLoading}
                     onChange={(e) => {
                       const file = e.currentTarget.files?.[0];
                       e.currentTarget.value = '';
@@ -714,7 +719,7 @@ export default function SupplierProductsPage() {
                   />
                 </div>
                 <textarea
-                  aria-label={ui("Conținut CSV")} value={csvContent}
+                  disabled={csvLoading} aria-label={ui("Conținut CSV")} value={csvContent}
                   onChange={(e) => setCsvContent(e.target.value)}
                   placeholder={ui(t('csvImport.pastePlaceholder'))}
                   className="w-full h-32 bg-anthracite-800 border border-anthracite-700 rounded-xl p-3 text-base sm:text-sm text-white placeholder-anthracite-500 font-mono resize-none"
@@ -754,6 +759,11 @@ export default function SupplierProductsPage() {
                       <div className="bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">
                         <span className="text-red-400 text-sm font-medium">✗ {csvPreview.invalid} {t('csvImport.withErrors')}</span>
                       </div>
+                    )}
+                    {csvPreview.remaining !== null && (
+                      <p role="status" className="w-full text-sm text-gold-400">
+                        {t('remainingSlots')} {csvPreview.remaining}. {csvPreview.valid > csvPreview.remaining && t('overLimit')}
+                      </p>
                     )}
                     <span className="text-anthracite-400 text-sm">{t('csvImport.outOf')} {csvPreview.total} {t('csvImport.rowsTotal')}</span>
                   </div>
@@ -818,7 +828,7 @@ export default function SupplierProductsPage() {
                       } catch { showToast(t('csvImport.importError'), 'error'); }
                       finally { setCsvImporting(false); }
                     }}
-                    disabled={csvImporting || csvPreview.valid === 0}
+                    disabled={csvImporting || csvPreview.valid === 0 || (csvPreview.remaining !== null && csvPreview.valid > csvPreview.remaining)}
                     className="flex-1 btn-primary py-3 flex items-center justify-center gap-2 disabled:opacity-50"
                   >
                     {csvImporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
@@ -928,5 +938,50 @@ function ProductCard({
         </button>
       </div>
     </div>
+  );
+}
+
+
+function CatalogEditor({ saved, onSaved }: { saved: string | null; onSaved: (url: string | null) => void }) {
+  const { t } = useClientTranslations('supplierProducts');
+  const [url, setUrl] = useState(saved ?? '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function save(value: string | null) {
+    setBusy(true);
+    setError('');
+    try {
+      const result = await fetch('/api/supplier/catalog', {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ catalogUrl: value }),
+      });
+      if (!result.ok) {
+        setError(t(result.status === 400 ? 'catalogInvalid' : 'catalogError'));
+        return;
+      }
+      onSaved((await result.json()).catalogUrl);
+    } catch { setError(t('connectionError')); }
+    finally { setBusy(false); }
+  }
+  return (
+    <form className="mb-6 space-y-3 rounded-xl border border-anthracite-700 bg-anthracite-900 p-4"
+      onSubmit={event => { event.preventDefault(); void save(url.trim()); }}>
+      <label className="font-semibold text-white" htmlFor="catalog-url">{t('catalogTitle')}</label>
+      <p className="text-sm text-anthracite-300">{t('catalogHint')}</p>
+      <div className="flex flex-wrap gap-3">
+        <input id="catalog-url" type="url" required maxLength={2048} placeholder="https://…" disabled={busy}
+          className="min-w-0 flex-auto rounded-lg bg-anthracite-800 px-3 py-3 text-white"
+          value={url} onChange={event => setUrl(event.target.value)} />
+        <button disabled={busy || !url.trim() || url.trim() === saved} className="btn-primary min-h-11 disabled:opacity-50">
+          {t(saved ? 'catalogReplace' : 'catalogPublish')}
+        </button>
+      </div>
+      {saved && <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+        <a href={saved} target="_blank" rel="noopener noreferrer" className="py-3 text-gold-400">{t('catalogView')} ↗</a>
+        <button type="button" disabled={busy} className="py-3 text-red-400"
+          onClick={() => { if (window.confirm(t('catalogConfirm'))) void save(null); }}>{t('catalogRemove')}</button>
+      </div>}
+      {error && <p role="alert" className="text-red-400">{error}</p>}
+    </form>
   );
 }

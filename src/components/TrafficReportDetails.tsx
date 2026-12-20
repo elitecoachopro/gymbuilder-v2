@@ -12,7 +12,14 @@ export default function TrafficReportDetails({ report, audience }: { report: Det
   const number = (n: number) => n.toLocaleString(locale);
   const date = (s: string) => new Date(s).toLocaleDateString(locale, { timeZone: 'Europe/Bucharest', day: '2-digit', month: '2-digit' });
   const sourceNames: Record<TrafficSource, string> = { direct: copy('Direct / sursă indisponibilă', 'Direct / unavailable source'), facebook: 'Facebook', instagram: 'Instagram', google: 'Google', bing: 'Bing', email: 'Email', tiktok: 'TikTok', linkedin: 'LinkedIn', campaign: copy('Alte campanii', 'Other campaigns'), referral: copy('Alte site-uri', 'Other websites'), unknown: copy('Necunoscută', 'Unknown') };
-  const kindNames = { view: copy('Accesare', 'Page access'), phone: copy('Telefon', 'Phone'), whatsapp: 'WhatsApp' };
+  const sources = [...report.sources];
+  for (const source of ['facebook', 'instagram', 'tiktok', 'google'] as const) {
+    if (!sources.some(row => row.source === source)) sources.push({ source, views: 0, sessions: 0, phone: 0, whatsapp: 0 });
+  }
+  const kindNames = { view: copy('Accesare', 'Page access'), phone: copy('Telefon', 'Phone'), whatsapp: 'WhatsApp',
+    email: 'Email', website: copy('Site furnizor', 'Supplier website'), enquiry: copy('Cerere salvată', 'Saved enquiry') };
+  const journey = report.journey;
+  const rate = (a: number, b: number) => b ? (a/b).toLocaleString(locale, { style:'percent', maximumFractionDigits:1 }) : '—';
   const metrics: [string, number | null][] = [
     [copy('Apăsări telefon', 'Phone clicks'), report.actions.phone], ['WhatsApp', report.actions.whatsapp],
     [copy('Cereri către furnizori', 'Supplier enquiries'), report.business.requests],
@@ -27,6 +34,36 @@ export default function TrafficReportDetails({ report, audience }: { report: Det
       {metrics.map(([label, value]) => <div key={label} className="min-w-0 rounded-xl border border-anthracite-700 p-3"><p className="text-xs leading-relaxed text-anthracite-300">{label}</p><p className="mt-2 text-xl font-bold tabular-nums">{value === null ? '—' : number(value)}</p></div>)}
     </div>
     <p className="text-xs leading-relaxed text-anthracite-300">{copy('Cererile și proiectele sunt înregistrări confirmate în aplicație, independente de acordul pentru analiza traficului. O apăsare nu confirmă efectuarea unui apel sau trimiterea unui mesaj WhatsApp.', 'Enquiries and projects are confirmed application records, independent of traffic analytics consent. A click does not confirm a completed call or WhatsApp message.')}</p>
+    {journey && <section className="space-y-4 rounded-xl border border-anthracite-700 p-4">
+      <h3 className="font-semibold">{copy('Traseul clientului', 'Customer journey')}</h3>
+      <ol className="space-y-3">
+        {([
+          [audience === 'admin' ? copy('Sesiuni pe site', 'Site sessions') : copy('Sesiuni pe profil sau produse', 'Profile or product sessions'), journey.sessions],
+          [copy('Au vizualizat un aparat', 'Viewed equipment'), journey.products],
+          [copy('Au ales o opțiune de contact sau au trimis o cerere', 'Clicked a contact link or sent an enquiry'), journey.contacts],
+        ] as [string,number][]).map(([label,count],index) => <li key={label}>
+          <div className="flex items-start justify-between gap-3 text-sm">
+            <span>{index+1}. {label}</span>
+            <strong className="shrink-0">{number(count)} · {rate(count,journey.sessions)}</strong>
+          </div>
+          <div aria-hidden="true" className="mt-1 h-2 overflow-hidden rounded-full bg-anthracite-700">
+            <div className="h-full bg-gold-400" style={{width: journey.sessions ? count/journey.sessions*100+'%' : '0%'}} />
+          </div>
+        </li>)}
+      </ol>
+      <div className="grid gap-3 text-sm sm:grid-cols-2">
+        <p>{copy('De la aparat la contact', 'Product to contact')} · <strong>{rate(journey.contacts,journey.products)}</strong></p>
+        <p>{copy('Fără contact ulterior înregistrat', 'No subsequent contact recorded')} · {number(journey.products-journey.contacts)}</p>
+        <p>{copy('Sesiuni cu apăsări', 'Sessions with clicks')} · {number(journey.clicks)}</p>
+        <p>{copy('Cereri salvate', 'Saved enquiries')} · {number(journey.saved)} ({number(journey.requests)} {copy('sesiuni','sessions')})</p>
+        {audience === 'admin' && <p>{copy('Sesiuni în catalog','Catalog sessions')} · {number(journey.catalog)}</p>}
+        <p>{copy('Sesiuni pe profiluri','Profile sessions')} · {number(journey.profiles)}</p>
+      </div>
+      <p className="text-xs leading-relaxed text-anthracite-300">{copy(
+        'O sesiune se numără o dată pe etapă. După vizualizarea aparatului urmărim telefonul, WhatsApp, emailul, site-ul și cererile pentru același aparat sau furnizor. Apăsările nu confirmă o conversație. Catalogul și profilul sunt opționale. Cererile se pot atribui doar de la activarea monitorizării.',
+        'Each session counts once per stage. After a product view we count phone, WhatsApp, email, website clicks and enquiries for that item or supplier. Clicks do not confirm a conversation. Catalog and profile visits are optional. Enquiry attribution starts when tracking is enabled.'
+      )}</p>
+    </section>}
     {report.daily.length > 1 && <TrafficLine title={copy('Evoluția accesărilor', 'Page access trend')} values={report.daily.map(d => ({ label: date(d.day), value: d.views }))} />}
     <div className="rounded-xl border border-anthracite-700 p-3 sm:p-4">
       <h3 className="mb-3 text-sm font-semibold">{copy('Activitate pe ore · București', 'Hourly activity · Bucharest')} · {date(report.day)}</h3>
@@ -36,9 +73,30 @@ export default function TrafficReportDetails({ report, audience }: { report: Det
     <div className="grid min-w-0 gap-5 lg:grid-cols-2">
       <section className="min-w-0 rounded-xl border border-anthracite-700 p-3 sm:p-4">
         <h3 className="mb-3 text-sm font-semibold">{copy('De unde vin accesările', 'Traffic sources')}</h3>
-        <p className="mb-4 text-xs text-anthracite-300">{copy('Prima sursă recunoscută în sesiune. Aplicațiile sociale pot ascunde sursa; nu poate fi reconstituită cu certitudine.', 'First recognized source in a session. Social apps may hide the source; it cannot be reconstructed with certainty.')}</p>
-        {report.sources.length === 0 && <p className="text-sm text-anthracite-300">{copy('Încă nu există surse colectate.', 'No sources collected yet.')}</p>}
-        <ul className="space-y-3">{report.sources.map(s => <li key={s.source}><div className="mb-1 flex items-center justify-between gap-3 text-sm"><span>{sourceNames[s.source] || sourceNames.unknown}</span><strong>{number(s.views)}</strong></div><div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-anthracite-700"><div className="h-full bg-gold-400" style={{ width: `${report.totals.views ? s.views / report.totals.views * 100 : 0}%` }} /></div></li>)}</ul>
+        <p className="mb-4 text-xs text-anthracite-300">{copy(
+          'Sursa se păstrează la navigare. Accesările fără sursă identificabilă apar la Direct. Telefon și WhatsApp indică apăsări.',
+          'The source is retained during navigation. Unattributed visits appear under Direct. Phone and WhatsApp count clicks.'
+        )}</p>
+        <ul className="space-y-4">{sources.map(s => (
+          <li key={s.source}>
+            <div className="flex flex-wrap justify-between gap-1 text-sm">
+              <strong>{sourceNames[s.source] || sourceNames.unknown}</strong>
+              <span>{copy('Accesări', 'Views')} · {number(s.views)}</span>
+            </div>
+            <div aria-hidden="true" className="my-1.5 h-1.5 overflow-hidden rounded-full bg-anthracite-700">
+              <div className="h-full bg-gold-400" style={{ width: `${report.totals.views ? s.views / report.totals.views * 100 : 0}%` }} />
+            </div>
+            <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-anthracite-300">
+              <span>{copy('Sesiuni', 'Sessions')} · {number(s.sessions)}</span>
+              <span>{kindNames.phone} · {number(s.phone ?? 0)}</span>
+              <span>WhatsApp · {number(s.whatsapp ?? 0)}</span>
+            </div>
+            {report.journey_sources?.filter(j => j.entry_source === s.source).map(j =>
+              <p key={j.entry_source} className="mt-1 text-xs text-anthracite-200">
+                {copy('Sesiuni cu aparat vizualizat', 'Product sessions')} · {number(j.products)} → {copy('cu contact', 'with contact')} · {number(j.contacts)} · {copy('Cereri salvate','Saved enquiries')} · {number(j.saved)}
+              </p>)}
+          </li>
+        ))}</ul>
       </section>
       <section className="min-w-0 rounded-xl border border-anthracite-700 p-3 sm:p-4">
         <h3 className="mb-3 text-sm font-semibold">{copy('Ultimele 20 de evenimente din perioadă', 'Latest 20 events in the period')}</h3>

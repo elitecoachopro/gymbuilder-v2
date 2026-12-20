@@ -136,3 +136,50 @@ test('production events retain both current lifetime history and the legacy dail
   const live=await db.rpc('gymbuilder_detailed_report',{p_user_id:supplier.id,p_environment:'production'});
   assert.equal(live.data.actions.phone,0);
 });
+
+test('four campaigns remain distinct from profile to product and contact, excluding admin', async t => {
+  const { trafficSource } = await import('../../src/lib/traffic-attribution.ts');
+  const supplier = await fixtureSupplier(), admin = await fixtureUser('admin');
+  t.after(() => cleanupUsers([supplier,admin]));
+  const product = await fixtureProduct(supplier.supplierId);
+  const profile = '/suppliers/'+supplier.supplierId, item='/products/'+product.id;
+  const adminCookie=await login(admin);
+  for (const query of ['?utm_source=fb','?utm_source=ig&fbclid=sample','?ttclid=sample','?gclid=sample']) {
+    const source=trafficSource(query,'',origin), session=randomUUID();
+    for (const [path,kind] of [[profile,'view'],[item,'view'],[item,'phone'],[item,'whatsapp']]) {
+      assert.equal((await (await event(path,session,{kind,source})).json()).recorded,true);
+      assert.equal((await (await event(path,session,{kind,source},adminCookie)).json()).recorded,false);
+    }
+  }
+  const {summary}=await (await api('/api/analytics/report?days=30',{cookie:await login(supplier)})).json();
+  assert.equal(summary.totals.views,8);
+  assert.equal(summary.totals.sessions,4);
+  assert.deepEqual(summary.actions,{phone:4,whatsapp:4});
+  assert.deepEqual(summary.sources.map(x=>x.source).sort(),['facebook','google','instagram','tiktok']);
+  for (const row of summary.sources) assert.deepEqual(row,{source:row.source,views:2,sessions:1,phone:1,whatsapp:1});
+});
+
+test('private export separates TikTok and counts a session spanning two days only once', async t => {
+  const supplier=await fixtureSupplier();
+  t.after(()=>cleanupUsers([supplier]));
+  const path='/suppliers/'+supplier.supplierId, session=randomUUID();
+  const read=async()=>{
+    const result=await db.rpc('gymbuilder_private_report',{p_days:7});
+    assert.ifError(result.error);
+    return result.data.traffic;
+  };
+  const before=await read();
+  for (const offset of [1,2]) {
+    const id=randomUUID();
+    const recorded=await db.rpc('record_gymbuilder_event',{p_event_id:id,p_session_id:session,p_session_hash:'a'.repeat(64),p_path:path,p_kind:'view',p_source:'tiktok',p_environment:'production'});
+    assert.ifError(recorded.error);
+    assert.equal(recorded.data,true);
+    const changed=await db.from('traffic_views').update({viewed_at:new Date(Date.now()-offset*86400000).toISOString()}).eq('event_id',id);
+    assert.ifError(changed.error);
+  }
+  const after=await read();
+  const tt=report=>report.sources.find(row=>row.source==='TikTok')??{pageviews:0,visitors:0};
+  assert.equal(tt(after).pageviews-tt(before).pageviews,2);
+  assert.equal(tt(after).visitors-tt(before).visitors,1);
+  assert.equal(after.totals.visitors-before.totals.visitors,1);
+});

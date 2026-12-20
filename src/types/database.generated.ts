@@ -870,6 +870,9 @@ export type Database = {
           listed_price_currency: string | null
           name: string
           price_eur: number | null
+          source_checked_at: string | null
+          source_state: string | null
+          source_stock: string | null
           source_url: string | null
           specs: Json | null
           status: Database["public"]["Enums"]["product_status"]
@@ -889,6 +892,9 @@ export type Database = {
           listed_price_currency?: string | null
           name: string
           price_eur?: number | null
+          source_checked_at?: string | null
+          source_state?: string | null
+          source_stock?: string | null
           source_url?: string | null
           specs?: Json | null
           status?: Database["public"]["Enums"]["product_status"]
@@ -908,6 +914,9 @@ export type Database = {
           listed_price_currency?: string | null
           name?: string
           price_eur?: number | null
+          source_checked_at?: string | null
+          source_state?: string | null
+          source_stock?: string | null
           source_url?: string | null
           specs?: Json | null
           status?: Database["public"]["Enums"]["product_status"]
@@ -1320,6 +1329,9 @@ export type Database = {
           market: string | null
           name: string | null
           price_eur: number | null
+          source_checked_at: string | null
+          source_state: string | null
+          source_stock: string | null
           source_url: string | null
           specs: Json | null
           status: Database["public"]["Enums"]["product_status"] | null
@@ -1471,6 +1483,10 @@ export type Database = {
       }
     }
     Functions: {
+      apply_catalog_check: {
+        Args: { snapshot: Json; observation: Json }
+        Returns: boolean
+      }
       reserve_web_promotion: {
         Args: {
           p_account: string

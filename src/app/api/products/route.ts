@@ -33,7 +33,7 @@ export async function GET(request: NextRequest) {
 
     let query = supabase
       .from('public_catalog_products')
-      .select('id, name, category, brand_id, condition, price_eur, listed_price_amount, listed_price_currency, description, images, specs, status, supplier_id, created_at, brand_name, brand_country, supplier_country, market, source_url', { count: 'exact' })
+      .select('id, name, category, brand_id, condition, price_eur, listed_price_amount, listed_price_currency, description, images, specs, status, supplier_id, created_at, brand_name, brand_country, supplier_country, market, source_url, source_stock, source_state, source_checked_at', { count: 'exact' })
       .in('status', ['active', 'featured'])
       .order(sort.startsWith('price_') ? 'price_eur' : 'created_at', { ascending: sort === 'price_asc', nullsFirst: false })
       .order('id', { ascending: true })

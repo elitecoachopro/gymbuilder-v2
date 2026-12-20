@@ -1,5 +1,6 @@
 'use client';
 
+import { contactTraffic } from '@/lib/contact-traffic';
 import { formatCatalogPrice } from '@/lib/catalog-price';
 import { useClientLocale } from '@/i18n/client';
 import { useUiText } from '@/i18n/useUiText';
@@ -67,7 +68,7 @@ export default function CartPage() {
         try {
           const res = await fetch('/api/contact/supplier', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name: form.name, email: form.email, phone: form.phone, message: `Produse solicitate: ${productNames}\n${form.message}`, supplierId, productId: group.items[0].product.product_id || group.items[0].product.id, idempotencyKey }),
+            body: JSON.stringify({ name: form.name, email: form.email, phone: form.phone, message: `Produse solicitate: ${productNames}\n${form.message}`, supplierId, productId: group.items[0].product.product_id || group.items[0].product.id, idempotencyKey, ...contactTraffic() }),
           });
           if (!res.ok) { failed++; continue; }
           sent++;

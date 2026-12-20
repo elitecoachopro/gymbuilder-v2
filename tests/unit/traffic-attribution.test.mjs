@@ -19,3 +19,39 @@ test('contact tracking classifies links without collecting numbers or messages',
   assert.equal(trafficContact('https://api.whatsapp.com/send?phone=40700000000'), 'whatsapp');
   for (const link of ['mailto:private@example.com', 'https://whatsapp.com.evil.test/', 'https://example.com/wa.me/', 'javascript:alert(1)', '/suppliers']) assert.equal(trafficContact(link), null);
 });
+
+test('campaign tags, app referrers and click IDs identify the four platforms', () => {
+  const origin = 'https://www.gymbuilder.app';
+  for (const [query, referrer, platform] of [
+    ['?utm_source=ig&fbclid=1', 'https://facebook.com', 'instagram'],
+    ['?fbclid=1', 'https://l.instagram.com/', 'instagram'],
+    ['?igsh=abc', '', 'instagram'],
+    ['', 'android-app://com.instagram.android', 'instagram'],
+    ['?UTM_SOURCE=Facebook_Ads', '', 'facebook'],
+    ['', 'https://lm.facebook.com/', 'facebook'],
+    ['?utm_source=tt', '', 'tiktok'],
+    ['?ttclid=123', '', 'tiktok'],
+    ['', 'https://vm.tiktok.com/short', 'tiktok'],
+    ['', 'android-app://com.zhiliaoapp.musically', 'tiktok'],
+    ['?gclid=123', '', 'google'], ['?gbraid=123', '', 'google'], ['?wbraid=123', '', 'google'],
+    ['?utm_source=google-ads', '', 'google'],
+    ['', 'https://www.google.co.uk/', 'google'],
+    ['', 'https://google.com.evil.example/', 'referral'],
+    ['', 'https://www.tiktok.com.evil.example/', 'referral'],
+    ['?utm_source=constructor', '', 'campaign'], ['?ttclid=&fbclid=', '', 'direct'],
+  ]) assert.equal(trafficSource(query,referrer,origin),platform,query+referrer);
+});
+
+test('internal steps keep first attribution and a different external entry starts a fresh session', async () => {
+  const {trafficSession} = await import('../../src/lib/traffic-attribution.ts');
+  const map = new Map();
+  const storage = { getItem:key=>map.get(key)??null, setItem:(key,value)=>map.set(key,value) };
+  const landing = trafficSession(storage,'instagram',true);
+  assert.deepEqual(trafficSession(storage,'direct',false),landing);
+  assert.deepEqual(trafficSession(storage,'google',false),landing);
+  assert.deepEqual(trafficSession(storage,'direct',true),landing);
+  const next = trafficSession(storage,'tiktok',true);
+  assert.notEqual(next.session,landing.session);
+  assert.equal(next.source,'tiktok');
+  assert.deepEqual(trafficSession(storage,'tiktok',true),next);
+});
