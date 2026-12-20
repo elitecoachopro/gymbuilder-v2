@@ -654,7 +654,7 @@ export default function SupplierDashboard() {
 
           {/* Products Section */}
           {!serviceOnly && <div className="card mb-8">
-            <div className="flex items-center justify-between mb-4">
+            <div className="flex flex-wrap gap-2 items-center justify-between mb-4">
               <h3 className="font-semibold text-white">{t('products.title')}</h3>
               <Link href="/supplier/products/new" className="text-sm text-gold-400 hover:text-gold-300">
                 + {t('products.addProduct')}
@@ -677,9 +677,9 @@ export default function SupplierDashboard() {
               </div>
             ) : (
               /* Products Table */
-              <div className="overflow-x-auto">
-                <table className="w-full">
-                  <thead>
+              <div>
+                <table className="block w-full md:table">
+                  <thead className="hidden md:table-header-group">
                     <tr className="border-b border-anthracite-700">
                       <th className="text-left text-xs font-medium text-anthracite-400 pb-3">{t('products.tableProduct')}</th>
                       <th className="text-left text-xs font-medium text-anthracite-400 pb-3">{t('products.tableCategory')}</th>
@@ -688,13 +688,13 @@ export default function SupplierDashboard() {
                       <th className="text-left text-xs font-medium text-anthracite-400 pb-3">{t('products.tableAdded')}</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-anthracite-800">
+                  <tbody className="block md:table-row-group divide-y divide-anthracite-800">
                     {recentProducts.map((product) => (
-                      <tr key={product.id} className="hover:bg-anthracite-800/50">
-                        <td className="py-3 text-sm text-white font-medium">{product.name}</td>
-                        <td className="py-3 text-sm text-anthracite-300 capitalize">{ui(product.category)}</td>
-                        <td className="py-3 text-sm text-gold-400 font-medium">&euro;{Number(product.price_eur).toLocaleString()}</td>
-                        <td className="py-3">
+                      <tr key={product.id} className="grid gap-1 py-3 md:table-row hover:bg-anthracite-800/50">
+                        <td className="min-w-0 [overflow-wrap:anywhere] md:py-3 md:pr-3 text-sm text-white font-medium">{product.name}</td>
+                        <td className="flex flex-wrap items-center justify-between gap-1 text-sm md:table-cell md:py-3 md:pr-2 text-anthracite-300 capitalize"><span className="md:hidden text-xs font-normal text-anthracite-300">{t('products.tableCategory')}</span>{ui(product.category)}</td>
+                        <td className="flex flex-wrap items-center justify-between gap-1 text-sm md:table-cell md:py-3 md:pr-2 text-gold-400 font-medium"><span className="md:hidden text-xs font-normal text-anthracite-300">{t('products.tablePrice')}</span>&euro;{Number(product.price_eur).toLocaleString()}</td>
+                        <td className="flex flex-wrap items-center justify-between gap-1 text-sm md:table-cell md:py-3 md:pr-2"><span className="md:hidden text-xs font-normal text-anthracite-300">{t('products.tableStatus')}</span>
                           <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
                             product.status === 'active' ? 'bg-emerald-500/10 text-emerald-400' :
                             product.status === 'featured' ? 'bg-gold-400/10 text-gold-400' :
@@ -703,7 +703,7 @@ export default function SupplierDashboard() {
                             {ui(product.status === 'active' ? t('products.statusActive') : product.status === 'featured' ? t('products.statusFeatured') : t('products.statusInactive'))}
                           </span>
                         </td>
-                        <td className="py-3 text-sm text-anthracite-400">
+                        <td className="flex flex-wrap items-center justify-between gap-1 text-sm md:table-cell md:py-3 md:pr-2 text-anthracite-400"><span className="md:hidden text-xs font-normal text-anthracite-300">{t('products.tableAdded')}</span>
                           {ui(new Date(product.created_at).toLocaleDateString(dateLocale))}
                         </td>
                       </tr>
@@ -725,6 +725,9 @@ export default function SupplierDashboard() {
               <h2 className="text-xl font-bold text-white">{t('analytics.title')}</h2>
             </div>
 
+            <p className="mb-4 text-xs leading-relaxed text-anthracite-300">
+              {locale === 'en' ? 'Lifetime totals and monthly comparisons are independent of the report period above.' : 'Totalurile de la publicare și comparațiile lunare sunt independente de perioada selectată mai sus.'}
+            </p>
             {analyticsLoading ? (
               <div className="flex items-center justify-center py-8">
                 <Loader2 className="w-6 h-6 animate-spin text-gold-400" />
@@ -733,13 +736,13 @@ export default function SupplierDashboard() {
               <div className="bg-anthracite-800/50 rounded-xl p-6 text-center">
                 <BarChart3 className="w-10 h-10 text-anthracite-600 mx-auto mb-2" />
                 <p className="text-sm text-anthracite-400">{t('analytics.noData')}</p>
-                <p className="text-xs text-anthracite-500 mt-1">{t('analytics.noDataHint')}</p>
+                <p className="text-xs text-anthracite-300 mt-1">{t('analytics.noDataHint')}</p>
               </div>
             ) : (
-              <div className="bg-anthracite-800/50 border border-anthracite-700 rounded-xl overflow-x-auto">
-                <div className="min-w-[600px]">
+              <div className="bg-anthracite-800/50 border border-anthracite-700 rounded-xl">
+                <div>
                 {/* Table header */}
-                <div className="grid grid-cols-12 gap-2 px-4 py-3 border-b border-anthracite-700 text-xs font-medium text-anthracite-400 uppercase tracking-wider">
+                <div className="hidden md:grid grid-cols-12 gap-2 px-4 py-3 border-b border-anthracite-700 text-xs font-medium text-anthracite-400 uppercase tracking-wider">
                   <div className="col-span-4">{t('analytics.product')}</div>
                   <div className="col-span-2 text-center">{t('analytics.views')}</div>
                   <div className="col-span-2 text-center">{t('analytics.requests')}</div>
@@ -748,31 +751,34 @@ export default function SupplierDashboard() {
                 </div>
                 {/* Table rows */}
                 {analyticsData.map((item) => (
-                  <div key={item.product_id} className="grid grid-cols-12 gap-2 px-4 py-3 border-b border-anthracite-700/50 last:border-b-0 items-center hover:bg-anthracite-800/80 transition-colors">
-                    <div className="col-span-4 flex items-center gap-3 min-w-0">
+                  <div key={item.product_id} className="grid grid-cols-2 md:grid-cols-12 gap-3 md:gap-2 px-3 md:px-4 py-4 border-b border-anthracite-700/50 last:border-b-0 items-center hover:bg-anthracite-800/80 transition-colors">
+                    <div className="col-span-2 md:col-span-4 flex items-center gap-3 min-w-0">
                       <div className="w-10 h-10 rounded-lg bg-anthracite-700 flex-shrink-0 overflow-hidden flex items-center justify-center">
                         {item.product_image ? (
                           <img src={item.product_image} alt={item.product_name} className="w-full h-full object-cover" />
                         ) : (
-                          <Package className="w-4 h-4 text-anthracite-500" />
+                          <Package className="w-4 h-4 text-anthracite-300" />
                         )}
                       </div>
                       <div className="min-w-0">
-                        <p className="text-sm text-white font-medium truncate">{item.product_name}</p>
-                        <p className="text-xs text-anthracite-500">&euro;{Number(item.price_eur).toLocaleString()}</p>
+                        <p className="text-sm text-white font-medium [overflow-wrap:anywhere]">{item.product_name}</p>
+                        <p className="text-xs text-anthracite-300">&euro;{Number(item.price_eur).toLocaleString()}</p>
                       </div>
                     </div>
-                    <div className="col-span-2 text-center">
+                    <div className="min-w-0 md:col-span-2 text-center [overflow-wrap:anywhere]">
+                      <p className="mb-1 text-xs text-anthracite-300 md:hidden">{t('analytics.views')}</p>
                       <span className="text-sm font-semibold text-white">{item.views_total}</span>
-                      <p className="text-xs text-anthracite-500">{item.views_current_month} {t('analytics.thisMonth')}</p>
+                      <p className="text-xs text-anthracite-300">{item.views_current_month} {t('analytics.thisMonth')}</p>
                     </div>
-                    <div className="col-span-2 text-center">
+                    <div className="min-w-0 md:col-span-2 text-center [overflow-wrap:anywhere]">
+                      <p className="mb-1 text-xs text-anthracite-300 md:hidden">{t('analytics.requests')}</p>
                       <span className="text-sm font-semibold text-white">{item.requests_total}</span>
-                      <p className="text-xs text-anthracite-500">{item.requests_current_month} {t('analytics.thisMonth')}</p>
+                      <p className="text-xs text-anthracite-300">{item.requests_current_month} {t('analytics.thisMonth')}</p>
                     </div>
-                    <div className="col-span-2 text-center">
+                    <div className="min-w-0 md:col-span-2 text-center [overflow-wrap:anywhere]">
+                      <p className="mb-1 text-xs text-anthracite-300 md:hidden">{t('analytics.viewsVsLastMonth')}</p>
                       {item.views_change_percent === null ? (
-                        <span className="inline-flex items-center gap-1 text-xs text-anthracite-500"><Minus className="w-3 h-3" /> N/A</span>
+                        <span className="inline-flex items-center gap-1 text-xs text-anthracite-300"><Minus className="w-3 h-3" /> N/A</span>
                       ) : item.views_change_percent > 0 ? (
                         <span className="inline-flex items-center gap-1 text-xs text-emerald-400 font-medium"><ArrowUpRight className="w-3 h-3" /> +{item.views_change_percent}%</span>
                       ) : item.views_change_percent < 0 ? (
@@ -781,9 +787,10 @@ export default function SupplierDashboard() {
                         <span className="inline-flex items-center gap-1 text-xs text-anthracite-400"><Minus className="w-3 h-3" /> 0%</span>
                       )}
                     </div>
-                    <div className="col-span-2 text-center">
+                    <div className="min-w-0 md:col-span-2 text-center [overflow-wrap:anywhere]">
+                      <p className="mb-1 text-xs text-anthracite-300 md:hidden">{t('analytics.requestsVsLastMonth')}</p>
                       {item.requests_change_percent === null ? (
-                        <span className="inline-flex items-center gap-1 text-xs text-anthracite-500"><Minus className="w-3 h-3" /> N/A</span>
+                        <span className="inline-flex items-center gap-1 text-xs text-anthracite-300"><Minus className="w-3 h-3" /> N/A</span>
                       ) : item.requests_change_percent > 0 ? (
                         <span className="inline-flex items-center gap-1 text-xs text-emerald-400 font-medium"><ArrowUpRight className="w-3 h-3" /> +{item.requests_change_percent}%</span>
                       ) : item.requests_change_percent < 0 ? (
