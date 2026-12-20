@@ -133,7 +133,7 @@ function TrafficLine({ title, values }: { title: string; values: { label: string
       <title>{title}</title><desc>{values.map(v => `${v.label}: ${v.value}`).join('; ')}</desc>
       <path d="M30 25V130H570" fill="none" stroke="currentColor" opacity="0.3" />
       <polyline points={points.map(p => `${p.x},${p.y}`).join(' ')} fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" />
-      {values.map((v, i) => <circle key={v.label} cx={points[i].x} cy={points[i].y} r="3" fill="currentColor"><title>{v.label}: {v.value}</title></circle>)}
+      {values.map((v, i) => <circle key={v.label} cx={points[i].x} cy={points[i].y} r="3" fill="currentColor"><title>{`${v.label}: ${v.value}`}</title></circle>)}
     </svg>
     <div aria-hidden="true" className="flex justify-between gap-2 text-xs text-anthracite-300">{[0, Math.floor((values.length - 1) / 2), values.length - 1].filter((n,i,a) => a.indexOf(n) === i).map(n => <span key={n}>{values[n].label}</span>)}</div>
   </figure>;
