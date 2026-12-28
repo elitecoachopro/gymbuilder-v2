@@ -23,6 +23,7 @@ export async function GET(request: Request) {
   if (error) return Response.json({ error: error.code }, { status: 500 });
   const stats = { pending: data.length, verified: 0, quote: 0, review: 0, missing: 0, unreachable: 0, unsupported: 0, failed: 0, skipped: 0 };
   // Serialize requests per domain while unrelated suppliers run concurrently.
+  const unreachableByHost = new Map<string, number>();
   const groups = new Map<string, typeof data>();
   for (const row of data) {
     const host = URL.canParse(row.source_url ?? '') ? new URL(row.source_url!).host : '';
@@ -37,6 +38,10 @@ export async function GET(request: Request) {
 
       if (!row.source_url) continue;
       const observation = await checkSource({ ...row, source_url: row.source_url });
+      if (observation.state === 'unreachable') {
+        const host = URL.canParse(row.source_url) ? new URL(row.source_url).hostname : 'invalid';
+        unreachableByHost.set(host, (unreachableByHost.get(host) ?? 0) + 1);
+      }
       if (group.length) queue.push(group);
       const result = await db.rpc('apply_catalog_check', { snapshot: row, observation });
       stats.pending--;
@@ -46,6 +51,9 @@ export async function GET(request: Request) {
     }
   }
   await Promise.all(Array.from({ length: 8 }, worker));
-  console.info('Catalog sync', stats);
+  console.info('Catalog sync', {
+    ...stats, region: process.env.VERCEL_REGION ?? 'local',
+    unreachableByHost: Object.fromEntries(unreachableByHost),
+  });
   return Response.json(stats, { status: stats.failed ? 500 : 200 });
 }

@@ -115,3 +115,29 @@ test('Rogue weights are matched by SKU, never order, and all prices must pass', 
   variants.shift();
   assert.equal((await inspect()).state,'review');
 });
+
+test('Vercel pins the daily catalog job to Frankfurt independently of the project default', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const config = JSON.parse(await readFile(new URL('../../vercel.json', import.meta.url), 'utf8'));
+  const route = '/api/cron/catalog';
+  assert.ok(config.crons.some(job => job.path === route && job.schedule === '0 4 * * *'));
+  assert.deepEqual(config.functions['src/app'+route+'/route.ts'].regions, ['fra1']);
+});
+
+test('blocked supplier pages never report missing products or invented stock', async () => {
+  for (const host of ['www.sportist.ro', 'www.olimpus-shop.com']) {
+    const source = {...row, source_url:'https://'+host+'/equipment.html'};
+    assert.deepEqual(await checkSource(source, async () => new Response('Forbidden', {status:403})),
+      {state:'unreachable'});
+  }
+});
+
+test('Olimpus uses the matching store SKU and published EUR amount', async () => {
+  const source_url='https://www.olimpus-shop.com/ziva.html';
+  const product={source_url,name:'ZIVA',specs:{'Referință magazin':'ID00000007576'}};
+  const body='<title>ZIVA</title><meta property="og:url" content="'+source_url+'">'+
+    '<meta property="product:price:amount" content="1990"><meta property="product:price:currency" content="EUR">'+
+    '<div data-product-sku="ID00000007576">In stock SKU ID00000007576</div>';
+  assert.deepEqual(await checkSource(product,async()=>page(body)),
+    {state:'verified',stock:'available',amount:1990,currency:'EUR'});
+});
